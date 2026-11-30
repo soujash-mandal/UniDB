@@ -65,6 +65,28 @@ TEST(FileLogStorageAdapterTest, RejectsReadsBeyondTheAvailableFileBytes) {
   std::filesystem::remove(path);
 }
 
+
+TEST(FileLogStorageAdapterTest, PreservesBytesWhenReopened) {
+  const auto path = TestFile("unidb_wal_storage_reopen_test.log");
+  std::filesystem::remove(path);
+
+  const std::vector<std::byte> expected = {
+      std::byte{0x10}, std::byte{0x20}, std::byte{0x30}};
+
+  {
+    FileLogStorageAdapter storage(path.string());
+    storage.writeAt(4, expected);
+    storage.flush();
+  }
+
+  {
+    FileLogStorageAdapter storage(path.string());
+    EXPECT_EQ(storage.readAt(4, expected.size()), expected);
+  }
+
+  std::filesystem::remove(path);
+}
+
 TEST(FileLogStorageAdapterTest, EmptyReadAndWriteAreNoOps) {
   const auto path = TestFile("unidb_wal_storage_empty_test.log");
   std::filesystem::remove(path);
