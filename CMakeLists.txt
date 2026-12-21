@@ -37,6 +37,14 @@ set(UNIDB_SOURCES
 
     DiskManager/adapter/FileDiskManagerAdapter.cpp
     WALService/adapter/FileLogStorageAdapter.cpp
+    WALService/domain/Crc32c.cpp
+    WALService/domain/WalRecordCodec.cpp
+    WALService/domain/WalLog.cpp
+    WALService/actions/AppendWalRecordAction.cpp
+    WALService/actions/FlushWalAction.cpp
+    WALService/actions/ReadWalRecordsAction.cpp
+    WALService/actions/GetWalStateAction.cpp
+    WALService/actions/ResetWalAction.cpp
     DiskManager/actions/ReadDiskPageAction.cpp
     DiskManager/actions/WriteDiskPageAction.cpp
 
@@ -175,6 +183,10 @@ add_executable(tests
 
     DiskManager/test/DiskManagerE2ETest.cpp
     WALService/test/FileLogStorageAdapterTest.cpp
+    WALService/test/Crc32cTest.cpp
+    WALService/test/WalRecordCodecTest.cpp
+    WALService/test/WalLogTest.cpp
+    WALService/test/WalTestSupport.h
     FreePageManager/test/TestFreePageMetadataPage.cpp
     EvictionPolicy/test/FIFOEvictionPolicyTest.cpp
     BufferPoolManager/test/FetchPageActionTest.cpp
