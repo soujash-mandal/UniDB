@@ -1,4 +1,5 @@
 #include "FetchPageAction.h"
+#include "PageLogOrdering.h"
 #include <mutex>
 
 #include <optional>
@@ -7,9 +8,11 @@
 FetchPageAction::FetchPageAction(BufferPool &bufferPool,
                                  ReadPagePort &readPagePort,
                                  WritePagePort &writePagePort,
+                                 PageLogPort &pageLogPort,
                                  EvictionPolicy &evictionPolicy)
     : bufferPool(bufferPool), readPagePort(readPagePort),
-      writePagePort(writePagePort), evictionPolicy(evictionPolicy) {}
+      writePagePort(writePagePort), pageLogPort(pageLogPort),
+      evictionPolicy(evictionPolicy) {}
 
 BufferPoolPage FetchPageAction::execute(BufferPoolPageId pageId) {
   std::lock_guard<std::mutex> lock(bufferPool.getSynchronizationMutex());
@@ -44,6 +47,7 @@ BufferPoolPage FetchPageAction::execute(BufferPoolPageId pageId) {
       frame.setPage(page);
       frame.setOccupied(true);
       frame.setDirty(false);
+      frame.resetLogState();
 
       try {
         evictionPolicy.RecordAccess(pageId);
@@ -82,10 +86,16 @@ BufferPoolPage FetchPageAction::execute(BufferPoolPageId pageId) {
     const BufferPoolPageId oldPageId = frame.getPageId();
     const bool oldDirty = frame.isDirty();
     bool restoredDirty = oldDirty;
+    BufferPoolLsn restoredPageLsn = frame.getPageLsn();
+    bool restoredNeedsLog = frame.needsLogging();
 
     try {
-      // 4. Save changes before replacing a dirty page.
+      // 4. Save changes before replacing a dirty page. The WAL must hold a
+      // durable image of these bytes before they reach the database file.
       if (frame.isDirty()) {
+        LogFrameBeforePageWrite(frame, pageLogPort);
+        restoredPageLsn = frame.getPageLsn();
+        restoredNeedsLog = frame.needsLogging();
         writePagePort.writePage(frame.getPageId(), frame.getPage());
         frame.setDirty(false);
         restoredDirty = false;
@@ -100,6 +110,7 @@ BufferPoolPage FetchPageAction::execute(BufferPoolPageId pageId) {
       frame.setPageId(pageId);
       frame.setOccupied(true);
       frame.setDirty(false);
+      frame.resetLogState();
 
       evictionPolicy.RecordAccess(pageId);
       evictionPolicy.SetEvictable(pageId, false);
@@ -117,6 +128,7 @@ BufferPoolPage FetchPageAction::execute(BufferPoolPageId pageId) {
       frame.setPageId(oldPageId);
       frame.setOccupied(true);
       frame.setDirty(restoredDirty);
+      frame.restoreLogState(restoredPageLsn, restoredNeedsLog);
       try {
         evictionPolicy.RecordAccess(oldPageId);
         evictionPolicy.SetEvictable(oldPageId, true);

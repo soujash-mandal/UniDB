@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -591,9 +592,10 @@ bool readInteractiveLine(std::string &line,
 
 SqlShell::SqlShell(QueryExecutionService::ExecuteQueryAction &action,
                    std::istream &inputStream, std::ostream &outputStream,
-                   std::ostream &errorStream)
+                   std::ostream &errorStream,
+                   std::function<void()> commitStatementCallback)
     : executeQueryAction(action), input(inputStream), output(outputStream),
-      error(errorStream) {}
+      error(errorStream), commitStatement(std::move(commitStatementCallback)) {}
 
 void SqlShell::run() {
   std::string line;
@@ -638,6 +640,19 @@ void SqlShell::run() {
     }
 
     const auto outcome = executeQueryAction.execute(statement);
+    if (commitStatement) {
+      try {
+        commitStatement();
+      } catch (const std::exception &commitError) {
+        if (useColors)
+          error << kRed;
+        error << "Error: changes could not be made durable: "
+              << commitError.what() << '\n';
+        if (useColors)
+          error << kResetColor;
+        continue;
+      }
+    }
     if (const auto *failure =
             std::get_if<QueryExecutionService::QueryExecutionError>(&outcome)) {
       if (useColors)

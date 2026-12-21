@@ -1,3 +1,4 @@
+#include "../PageLogTestSupport.h"
 #include "TestSupport.h"
 
 #include <chrono>
@@ -15,7 +16,8 @@ TEST(UnpinPageActionTest, ReplacementWaitsForFinalUnpinToFinish) {
   UnpinPageAction unpinAction(pool, policy);
   UnpinTestAllocatePort allocatePort;
   UnpinTestWritePort writePort;
-  NewPageAction newPageAction(pool, allocatePort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  NewPageAction newPageAction(pool, allocatePort, writePort, pageLog, policy);
   policy.victim = 7;
 
   std::mutex callbackMutex;

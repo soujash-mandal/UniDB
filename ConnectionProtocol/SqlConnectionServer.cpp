@@ -196,7 +196,19 @@ void serveClient(int client, Container &container, SSL *tls,
         // Keep database operations serialized, but never hold this lock during
         // network reads or writes from an individual client.
         std::lock_guard<std::mutex> lock(containerMutex);
-        response = responseJson(container.executeQueryAction().execute(sql));
+        const auto outcome = container.executeQueryAction().execute(sql);
+        // Never acknowledge a statement before its changes are durable.
+        try {
+          container.commitDurably();
+          response = responseJson(outcome);
+        } catch (const std::exception &commitError) {
+          response = "{\"ok\":false,\"error\":{\"code\":\"durability_"
+                     "failure\",\"message\":" +
+                     jsonString(std::string("changes could not be made "
+                                            "durable: ") +
+                                commitError.what()) +
+                     "}}\n";
+        }
       }
       if (!sendAll(client, tls, response))
         return;
