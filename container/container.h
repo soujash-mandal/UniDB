@@ -4,7 +4,15 @@
 #include <memory>
 #include <string>
 
+#include "../WALService/actions/AppendWalRecordAction.h"
+#include "../WALService/actions/FlushWalAction.h"
+#include "../WALService/actions/GetWalStateAction.h"
+#include "../WALService/actions/ReadWalRecordsAction.h"
+#include "../WALService/actions/RecoverDatabaseAction.h"
+#include "../WALService/actions/ResetWalAction.h"
+#include "../WALService/adapter/DiskManagerDatabasePageAdapter.h"
 #include "../WALService/adapter/FileLogStorageAdapter.h"
+#include "../WALService/domain/WalLog.h"
 
 #include "../DiskManager/actions/ReadDiskPageAction.h"
 #include "../DiskManager/actions/WriteDiskPageAction.h"
@@ -15,6 +23,7 @@
 
 #include "../BufferPoolManager/actions/FetchPageAction.h"
 #include "../BufferPoolManager/actions/FlushPageAction.h"
+#include "../BufferPoolManager/actions/LogModifiedPagesAction.h"
 #include "../BufferPoolManager/actions/NewPageAction.h"
 #include "../BufferPoolManager/actions/UnpinPageAction.h"
 #include "../BufferPoolManager/actions/WritePageAction.h"
@@ -22,6 +31,7 @@
 
 #include "../BufferPoolManager/adapter/AllocatePageAdapter.h"
 #include "../BufferPoolManager/adapter/ReadPageAdapter.h"
+#include "../BufferPoolManager/adapter/WalPageLogAdapter.h"
 #include "../BufferPoolManager/adapter/WritePageAdapter.h"
 
 #include "../FreePageManager/actions/AllocatePageAction.h"
@@ -98,7 +108,12 @@ public:
                      EvictionPolicyType evictionPolicyType);
 
   const std::string &getDatabaseFileName() const { return databaseFileName; }
-  LogStoragePort &walLogStoragePort() { return walStorageAdapter; }
+
+  // WAL recovery and inspection. Startup recovers before any page is cached.
+  RecoverDatabaseAction &recoverDatabaseAction() { return recoverDatabase; }
+  ResetWalAction &resetWalAction() { return resetWal; }
+  GetWalStateAction &getWalStateAction() { return getWalState; }
+  ReadWalRecordsAction &readWalRecordsAction() { return readWalRecords; }
 
   FetchPageAction &fetchPageAction() { return fetchPage; }
   UnpinPageAction &unpinPageAction() { return unpinPage; }
@@ -118,6 +133,10 @@ public:
   }
   // Writes every dirty resident page to disk; throws if any write fails.
   void flushDirtyPages();
+  // Durability point after each statement: returns only when the WAL holds a
+  // durable image of every page the statement changed. Throws if the WAL
+  // cannot confirm durability; the caller must not report success then.
+  void commitDurably();
 
   static constexpr uint32_t RDB_METADATA_PAGE_ID = 1;
   GetCatalogRootPageIdAction &getCatalogRootPageIdAction() {
@@ -138,6 +157,16 @@ private:
   ReadDiskPageAction readDiskPage;
   WriteDiskPageAction writeDiskPage;
 
+  WalLog walLog;
+  AppendWalRecordAction appendWalRecord;
+  FlushWalAction flushWal;
+  ReadWalRecordsAction readWalRecords;
+  GetWalStateAction getWalState;
+  ResetWalAction resetWal;
+  DiskManagerDatabasePageAdapter walDatabasePageAdapter;
+  RecoverDatabaseAction recoverDatabase;
+  WalPageLogAdapter walPageLogAdapter;
+
   ReadFreePageMetadataAdapter readFreePageMetadataAdapter;
   WriteFreePageMetadataAdapter writeFreePageMetadataAdapter;
 
@@ -156,6 +185,7 @@ private:
   FlushPageAction flushPage;
   NewPageAction newPage;
   WritePageAction writePage;
+  LogModifiedPagesAction logModifiedPages;
 
   BufferPoolFetchPageAdapter metadataFetchPageAdapter;
   BufferPoolNewPageAdapter metadataNewPageAdapter;

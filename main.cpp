@@ -1116,7 +1116,7 @@ int main(int argc, char *argv[]) {
     }
 
     SqlShell shell(container.executeQueryAction(), std::cin, std::cout,
-                   std::cerr);
+                   std::cerr, [&container]() { container.commitDurably(); });
     shell.run();
     container.flushDirtyPages();
   } catch (const std::exception &error) {

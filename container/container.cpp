@@ -8,21 +8,28 @@
 Container::Container(std::string fileName, uint32_t bufferPoolSize,
                      EvictionPolicyType evictionPolicyType)
     : walStorageAdapter(fileName + ".wal"), readDiskPage(diskManager),
-      writeDiskPage(diskManager), readFreePageMetadataAdapter(readDiskPage),
+      writeDiskPage(diskManager), walLog(walStorageAdapter),
+      appendWalRecord(walLog), flushWal(walLog), readWalRecords(walLog),
+      getWalState(walLog), resetWal(walLog),
+      walDatabasePageAdapter(readDiskPage, writeDiskPage),
+      recoverDatabase(walLog, walDatabasePageAdapter),
+      walPageLogAdapter(appendWalRecord, flushWal),
+      readFreePageMetadataAdapter(readDiskPage),
       writeFreePageMetadataAdapter(writeDiskPage),
       allocatePage(readFreePageMetadataAdapter, writeFreePageMetadataAdapter),
       createFpmPage(writeFreePageMetadataAdapter),
       evictionPolicy(EvictionPolicyFactory::Create(evictionPolicyType)),
       readPageAdapter(readDiskPage), writePageAdapter(writeDiskPage),
       bufferPool(bufferPoolSize), allocatePageAdapter(allocatePage),
-      fetchPage(bufferPool, readPageAdapter, writePageAdapter, *evictionPolicy),
+      fetchPage(bufferPool, readPageAdapter, writePageAdapter,
+                walPageLogAdapter, *evictionPolicy),
       unpinPage(bufferPool, *evictionPolicy),
-      flushPage(bufferPool, writePageAdapter),
+      flushPage(bufferPool, writePageAdapter, walPageLogAdapter),
       newPage(bufferPool, allocatePageAdapter, writePageAdapter,
-              *evictionPolicy),
-      writePage(bufferPool), metadataFetchPageAdapter(fetchPage),
-      metadataNewPageAdapter(newPage), metadataUnpinPageAdapter(unpinPage),
-      metadataWritePageAdapter(writePage),
+              walPageLogAdapter, *evictionPolicy),
+      writePage(bufferPool), logModifiedPages(bufferPool, walPageLogAdapter),
+      metadataFetchPageAdapter(fetchPage), metadataNewPageAdapter(newPage),
+      metadataUnpinPageAdapter(unpinPage), metadataWritePageAdapter(writePage),
       allocateNextTableId(metadataFetchPageAdapter, metadataWritePageAdapter,
                           metadataUnpinPageAdapter),
       catalogFetchPageAdapter(fetchPage), catalogNewPageAdapter(newPage),
@@ -101,3 +108,5 @@ void Container::flushDirtyPages() {
     }
   }
 }
+
+void Container::commitDurably() { logModifiedPages.execute(); }

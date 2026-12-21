@@ -1,5 +1,6 @@
 #include "../actions/FetchPageAction.h"
 #include "../../EvictionPolicy/FIFOEvictionPolicy.h"
+#include "PageLogTestSupport.h"
 
 #include <gtest/gtest.h>
 
@@ -99,7 +100,9 @@ TEST(FetchPageActionTest, FetchesPageIntoEmptyFrame) {
   const BufferPoolPageId pageId = 10;
   readPort.pageToReturn.data()[0] = 'A';
 
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   BufferPoolPage page = action.execute(pageId);
 
   EXPECT_EQ(readPort.readCount, 1);
@@ -125,7 +128,9 @@ TEST(FetchPageActionTest, FetchingCachedPageDoesNotReadAgain) {
   FakeEvictionPolicy evictionPolicy;
   readPort.pageToReturn.data()[0] = 'A';
 
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   action.execute(10);
   action.execute(10);
 
@@ -144,7 +149,9 @@ TEST(FetchPageActionTest, EvictsCleanPageWhenBufferPoolIsFull) {
   FakeEvictionPolicy evictionPolicy;
   readPort.pageToReturn.data()[0] = 'A';
 
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   action.execute(1);
   Frame &frame = bufferPool.getFrame(0);
   frame.unpin();
@@ -171,7 +178,9 @@ TEST(FetchPageActionTest, WritesDirtyVictimBeforeEviction) {
   FakeReadPagePort readPort;
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
 
   action.execute(1);
   Frame &frame = bufferPool.getFrame(0);
@@ -194,7 +203,9 @@ TEST(FetchPageActionTest, ThrowsWhenNoPageIsEvictable) {
   FakeReadPagePort readPort;
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   action.execute(1);
   evictionPolicy.victim = std::nullopt;
 
@@ -211,7 +222,9 @@ TEST(FetchPageActionTest, ThrowsWhenEvictionPolicyReturnsUnknownPage) {
   FakeReadPagePort readPort;
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   action.execute(1);
   bufferPool.getFrame(0).unpin();
   evictionPolicy.victim = 999;
@@ -231,7 +244,9 @@ TEST(FetchPageActionTest, FailedDirtyVictimWriteCanBeRetried) {
   writePort.shouldThrow = true;
   readPort.pageToReturn.data()[0] = 'A';
 
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   action.execute(1);
   Frame &frame = bufferPool.getFrame(0);
   frame.setDirty(true);
@@ -262,7 +277,9 @@ TEST(FetchPageActionTest, FailedReadRestoresVictimPolicyStateForRetry) {
   FIFOEvictionPolicy evictionPolicy;
   readPort.pageToReturn.data()[0] = 'A';
 
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
   action.execute(1);
   Frame &frame = bufferPool.getFrame(0);
   frame.setDirty(true);
@@ -294,7 +311,9 @@ TEST(FetchPageActionTest, FailedReadIntoEmptyFrameLeavesFrameUnoccupied) {
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
   readPort.shouldThrow = true;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
 
   EXPECT_THROW(action.execute(3), std::runtime_error);
 
@@ -310,7 +329,9 @@ TEST(FetchPageActionTest, ZeroSizedPoolFailsCleanly) {
   FakeReadPagePort readPort;
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
 
   EXPECT_THROW(action.execute(3), std::runtime_error);
   EXPECT_EQ(readPort.readCount, 0);
@@ -323,7 +344,9 @@ TEST(FetchPageActionTest, PolicyFailureOnCachedFetchDoesNotLeakPin) {
   FakeReadPagePort readPort;
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
 
   action.execute(10);
   Frame &frame = bufferPool.getFrame(0);
@@ -347,7 +370,9 @@ TEST(FetchPageActionTest, PolicyFailureOnEmptyFrameLeavesFrameUnoccupied) {
   FakeWritePagePort writePort;
   FakeEvictionPolicy evictionPolicy;
   evictionPolicy.throwNextRecordAccess = true;
-  FetchPageAction action(bufferPool, readPort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(bufferPool, readPort, writePort, pageLog,
+                         evictionPolicy);
 
   EXPECT_THROW(action.execute(10), std::runtime_error);
   EXPECT_FALSE(bufferPool.getFrame(0).isOccupied());
@@ -368,7 +393,8 @@ TEST(FetchPageActionTest, ReplacementRecordAccessFailureRestoresVictim) {
   FakeWritePagePort writePort;
   FakeEvictionPolicy policy;
   readPort.pageToReturn.data()[0] = 'A';
-  FetchPageAction action(pool, readPort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(pool, readPort, writePort, pageLog, policy);
   action.execute(1);
   Frame &frame = pool.getFrame(0);
   frame.unpin();
@@ -402,7 +428,8 @@ TEST(FetchPageActionTest, ReplacementSetEvictableFailureRestoresVictim) {
   FakeWritePagePort writePort;
   FakeEvictionPolicy policy;
   readPort.pageToReturn.data()[0] = 'A';
-  FetchPageAction action(pool, readPort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  FetchPageAction action(pool, readPort, writePort, pageLog, policy);
   action.execute(1);
   Frame &frame = pool.getFrame(0);
   frame.unpin();

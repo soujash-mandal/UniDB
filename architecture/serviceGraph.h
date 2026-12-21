@@ -21,6 +21,8 @@ inline const std::vector<ServiceEdge> SERVICE_EDGES = {
     {"FreePageManager", "DiskManager"},
     {"BufferPoolManager", "FreePageManager"},
     {"BufferPoolManager", "DiskManager"},
+    {"BufferPoolManager", "WALService"},
+    {"WALService", "DiskManager"},
 
     {"SpaceMapService", "BufferPoolManager"},
     {"SpaceMapService", "TupleService"},

@@ -1,4 +1,5 @@
 #include "../actions/NewPageAction.h"
+#include "PageLogTestSupport.h"
 
 #include "../../EvictionPolicy/FIFOEvictionPolicy.h"
 
@@ -83,7 +84,9 @@ TEST(NewPageActionTest, ReusedFrameStartsWithZeroedPageContents) {
   NewPageTestEvictionPolicy evictionPolicy;
   evictionPolicy.victim = 1;
 
-  NewPageAction action(bufferPool, allocatePort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(bufferPool, allocatePort, writePort, pageLog,
+                       evictionPolicy);
   EXPECT_EQ(action.execute(), 2);
 
   EXPECT_EQ(writePort.writeCount, 1);
@@ -107,7 +110,9 @@ TEST(NewPageActionTest, UnoccupiedFrameStartsWithZeroedPageContents) {
   NewPageTestAllocatePort allocatePort;
   NewPageTestWritePort writePort;
   NewPageTestEvictionPolicy evictionPolicy;
-  NewPageAction action(bufferPool, allocatePort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(bufferPool, allocatePort, writePort, pageLog,
+                       evictionPolicy);
 
   EXPECT_EQ(action.execute(), 2);
   EXPECT_EQ(writePort.writeCount, 0);
@@ -131,7 +136,9 @@ TEST(NewPageActionTest, AllocationFailureRestoresVictimForRetry) {
   evictionPolicy.RecordAccess(1);
   evictionPolicy.SetEvictable(1, true);
   allocatePort.shouldThrow = true;
-  NewPageAction action(bufferPool, allocatePort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(bufferPool, allocatePort, writePort, pageLog,
+                       evictionPolicy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_EQ(frame.getPageId(), 1);
@@ -161,7 +168,9 @@ TEST(NewPageActionTest, FailedVictimWriteRestoresVictimForRetry) {
   FIFOEvictionPolicy evictionPolicy;
   evictionPolicy.RecordAccess(1);
   evictionPolicy.SetEvictable(1, true);
-  NewPageAction action(bufferPool, allocatePort, writePort, evictionPolicy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(bufferPool, allocatePort, writePort, pageLog,
+                       evictionPolicy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_EQ(frame.getPageId(), 1);
@@ -182,7 +191,8 @@ TEST(NewPageActionTest, EmptyFramePolicyFailureRollsBackFrame) {
   NewPageTestWritePort writePort;
   NewPageTestEvictionPolicy policy;
   policy.throwNextRecordAccess = true;
-  NewPageAction action(pool, allocatePort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(pool, allocatePort, writePort, pageLog, policy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_FALSE(pool.getFrame(0).isOccupied());
@@ -210,7 +220,8 @@ TEST(NewPageActionTest, ReplacementPolicyFailureRestoresVictimForRetry) {
   NewPageTestEvictionPolicy policy;
   policy.victim = 1;
   policy.throwNextRecordAccess = true;
-  NewPageAction action(pool, allocatePort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(pool, allocatePort, writePort, pageLog, policy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_TRUE(frame.isOccupied());
@@ -239,7 +250,8 @@ TEST(NewPageActionTest, EmptyFrameSetEvictableFailureRollsBackFrame) {
   NewPageTestWritePort writePort;
   NewPageTestEvictionPolicy policy;
   policy.throwNextSetEvictable = true;
-  NewPageAction action(pool, allocatePort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(pool, allocatePort, writePort, pageLog, policy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_FALSE(pool.getFrame(0).isOccupied());
@@ -267,7 +279,8 @@ TEST(NewPageActionTest, ReplacementSetEvictableFailureRestoresVictim) {
   NewPageTestEvictionPolicy policy;
   policy.victim = 1;
   policy.throwNextSetEvictable = true;
-  NewPageAction action(pool, allocatePort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(pool, allocatePort, writePort, pageLog, policy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_TRUE(frame.isOccupied());
@@ -300,7 +313,8 @@ TEST(NewPageActionTest, FullPoolWithoutEvictableVictimFailsCleanly) {
   NewPageTestWritePort writePort;
   NewPageTestEvictionPolicy policy;
   policy.victim = std::nullopt;
-  NewPageAction action(pool, allocatePort, writePort, policy);
+  RecordingPageLogPort pageLog;
+  NewPageAction action(pool, allocatePort, writePort, pageLog, policy);
 
   EXPECT_THROW(action.execute(), std::runtime_error);
   EXPECT_EQ(frame.getPageId(), 1);

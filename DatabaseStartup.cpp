@@ -14,6 +14,11 @@ bool DatabaseStartup::execute(Container &container) {
       databaseFileExists && std::filesystem::file_size(databaseFileName) > 0;
 
   if (!databaseAlreadyExists) {
+    // A missing or empty database file has never held committed data, so any
+    // existing WAL records belong to a database that no longer exists.
+    // Replaying them would write foreign pages into the new database.
+    container.resetWalAction().execute();
+
     std::ofstream databaseFile(databaseFileName, std::ios::binary);
     if (!databaseFile.is_open()) {
       throw std::runtime_error("Could not create database file");
@@ -36,8 +41,12 @@ bool DatabaseStartup::execute(Container &container) {
     const CatalogPageId catalogRootPageId =
         container.getCatalogRootPageIdAction().execute(metadataPageId);
     container.flushPageAction().execute(catalogRootPageId);
+    container.commitDurably();
     return true;
   }
+
+  // Replay the durable WAL before any page is read through the buffer pool.
+  container.recoverDatabaseAction().execute();
 
   // Validate that the FPM root page can be read.
   container.fetchPageAction().execute(0);

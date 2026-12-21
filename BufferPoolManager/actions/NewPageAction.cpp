@@ -1,4 +1,5 @@
 #include "NewPageAction.h"
+#include "PageLogOrdering.h"
 #include <mutex>
 
 #include <exception>
@@ -8,9 +9,11 @@
 NewPageAction::NewPageAction(BufferPool &bufferPool,
                              AllocatePagePort &allocatePagePort,
                              WritePagePort &writePagePort,
+                             PageLogPort &pageLogPort,
                              EvictionPolicy &evictionPolicy)
     : bufferPool(bufferPool), allocatePagePort(allocatePagePort),
-      writePagePort(writePagePort), evictionPolicy(evictionPolicy) {}
+      writePagePort(writePagePort), pageLogPort(pageLogPort),
+      evictionPolicy(evictionPolicy) {}
 
 BufferPoolPageId NewPageAction::execute() {
   std::lock_guard<std::mutex> lock(bufferPool.getSynchronizationMutex());
@@ -25,6 +28,7 @@ BufferPoolPageId NewPageAction::execute() {
       frame.setPage(BufferPoolPage{});
       frame.setPageId(pageId);
       frame.setOccupied(true);
+      frame.resetLogState();
       frame.setDirty(true);
       frame.pin();
 
@@ -42,6 +46,7 @@ BufferPoolPageId NewPageAction::execute() {
       }
       frame.setOccupied(false);
       frame.setDirty(false);
+      frame.resetLogState();
       frame.setPageId(0);
       frame.setPage(BufferPoolPage{});
       std::rethrow_exception(originalError);
@@ -66,12 +71,18 @@ BufferPoolPageId NewPageAction::execute() {
     const bool oldDirty = frame.isDirty();
     const bool oldOccupied = frame.isOccupied();
     const uint32_t oldPinCount = frame.getPinCount();
+    BufferPoolLsn oldPageLsn = frame.getPageLsn();
+    bool oldNeedsLog = frame.needsLogging();
     bool oldPageWritten = false;
     BufferPoolPageId newPageId = 0;
     bool newPageAllocated = false;
 
     try {
       if (oldDirty) {
+        // The WAL must hold a durable image of these bytes first.
+        LogFrameBeforePageWrite(frame, pageLogPort);
+        oldPageLsn = frame.getPageLsn();
+        oldNeedsLog = frame.needsLogging();
         writePagePort.writePage(oldPageId, oldPage);
         oldPageWritten = true;
         frame.setDirty(false);
@@ -84,6 +95,7 @@ BufferPoolPageId NewPageAction::execute() {
       frame.setPage(BufferPoolPage{});
       frame.setPageId(newPageId);
       frame.setOccupied(true);
+      frame.resetLogState();
       frame.setDirty(true);
       frame.pin();
 
@@ -108,6 +120,7 @@ BufferPoolPageId NewPageAction::execute() {
       frame.setPageId(oldPageId);
       frame.setOccupied(oldOccupied);
       frame.setDirty(oldDirty && !oldPageWritten);
+      frame.restoreLogState(oldPageLsn, oldNeedsLog);
       for (uint32_t i = 0; i < oldPinCount; ++i) {
         frame.pin();
       }

@@ -37,6 +37,7 @@ set(UNIDB_SOURCES
 
     DiskManager/adapter/FileDiskManagerAdapter.cpp
     WALService/adapter/FileLogStorageAdapter.cpp
+    WALService/adapter/DiskManagerDatabasePageAdapter.cpp
     WALService/domain/Crc32c.cpp
     WALService/domain/WalRecordCodec.cpp
     WALService/domain/WalLog.cpp
@@ -45,6 +46,7 @@ set(UNIDB_SOURCES
     WALService/actions/ReadWalRecordsAction.cpp
     WALService/actions/GetWalStateAction.cpp
     WALService/actions/ResetWalAction.cpp
+    WALService/actions/RecoverDatabaseAction.cpp
     DiskManager/actions/ReadDiskPageAction.cpp
     DiskManager/actions/WriteDiskPageAction.cpp
 
@@ -60,11 +62,13 @@ set(UNIDB_SOURCES
     BufferPoolManager/adapter/ReadPageAdapter.cpp
     BufferPoolManager/adapter/WritePageAdapter.cpp
     BufferPoolManager/adapter/AllocatePageAdapter.cpp
+    BufferPoolManager/adapter/WalPageLogAdapter.cpp
     BufferPoolManager/actions/FetchPageAction.cpp
     BufferPoolManager/actions/WritePageAction.cpp
     BufferPoolManager/actions/FlushPageAction.cpp
     BufferPoolManager/actions/NewPageAction.cpp
     BufferPoolManager/actions/UnpinPageAction.cpp
+    BufferPoolManager/actions/LogModifiedPagesAction.cpp
 
     RdbMetadataService/domain/RdbMetadataPage.cpp
     RdbMetadataService/adapter/BufferPoolFetchPageAdapter.cpp
@@ -186,6 +190,8 @@ add_executable(tests
     WALService/test/Crc32cTest.cpp
     WALService/test/WalRecordCodecTest.cpp
     WALService/test/WalLogTest.cpp
+    WALService/test/RecoverDatabaseActionTest.cpp
+    WALService/test/CrashRecoveryIntegrationTest.cpp
     WALService/test/WalTestSupport.h
     FreePageManager/test/TestFreePageMetadataPage.cpp
     EvictionPolicy/test/FIFOEvictionPolicyTest.cpp
@@ -202,6 +208,8 @@ add_executable(tests
     BufferPoolManager/test/FlushPageActionTest.cpp
     BufferPoolManager/test/WritePageActionTest.cpp
     BufferPoolManager/test/FoundationIntegrationTest.cpp
+    BufferPoolManager/test/WalOrderingTest.cpp
+    BufferPoolManager/test/PageLogTestSupport.h
     CatalogService/test/CatalogPage/RemovingTableReclaimsSpaceAndPreservesOtherTablesTest.cpp
     CatalogService/test/CatalogPage/RemovingFirstEntryPreservesRemainingTablesTest.cpp
     CatalogService/test/CatalogPage/RemovingMiddleEntryPreservesRemainingTablesTest.cpp

@@ -1,4 +1,5 @@
 #include "../actions/FlushPageAction.h"
+#include "PageLogTestSupport.h"
 
 #include <gtest/gtest.h>
 
@@ -42,7 +43,8 @@ TEST(FlushPageActionTest, FlushesDirtyPageAndClearsDirtyFlag) {
   BufferPool pool(1);
   FlushTestWritePagePort writePort;
   OccupyFlushFrame(pool, 12, true, 'D');
-  FlushPageAction action(pool, writePort);
+  RecordingPageLogPort pageLog;
+  FlushPageAction action(pool, writePort, pageLog);
 
   EXPECT_NO_THROW(action.execute(12));
 
@@ -58,7 +60,8 @@ TEST(FlushPageActionTest, FlushesCleanPageWhenExplicitlyRequested) {
   BufferPool pool(1);
   FlushTestWritePagePort writePort;
   OccupyFlushFrame(pool, 12, false, 'C');
-  FlushPageAction action(pool, writePort);
+  RecordingPageLogPort pageLog;
+  FlushPageAction action(pool, writePort, pageLog);
 
   action.execute(12);
 
@@ -74,7 +77,8 @@ TEST(FlushPageActionTest, PreservesDirtyFlagWhenWriteFails) {
   FlushTestWritePagePort writePort;
   writePort.shouldThrow = true;
   OccupyFlushFrame(pool, 12, true, 'F');
-  FlushPageAction action(pool, writePort);
+  RecordingPageLogPort pageLog;
+  FlushPageAction action(pool, writePort, pageLog);
 
   EXPECT_THROW(action.execute(12), std::runtime_error);
 
@@ -90,7 +94,8 @@ TEST(FlushPageActionTest, UnknownPageThrowsWithoutWriting) {
   BufferPool pool(1);
   FlushTestWritePagePort writePort;
   OccupyFlushFrame(pool, 12, true, 'X');
-  FlushPageAction action(pool, writePort);
+  RecordingPageLogPort pageLog;
+  FlushPageAction action(pool, writePort, pageLog);
 
   EXPECT_THROW(action.execute(99), std::runtime_error);
 
@@ -106,7 +111,8 @@ TEST(FlushPageActionTest, SuccessfulRetryClearsDirtyFlag) {
   FlushTestWritePagePort writePort;
   writePort.shouldThrow = true;
   OccupyFlushFrame(pool, 12, true, 'R');
-  FlushPageAction action(pool, writePort);
+  RecordingPageLogPort pageLog;
+  FlushPageAction action(pool, writePort, pageLog);
 
   EXPECT_THROW(action.execute(12), std::runtime_error);
   EXPECT_TRUE(pool.getFrame(0).isDirty());
